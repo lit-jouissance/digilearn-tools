@@ -1313,6 +1313,17 @@ body.present .qrdock:not(.mini){width:190px}body.present .qrq{width:166px}
 .clock.sw{font-variant-numeric:tabular-nums}
 .swlaps{max-width:460px;margin:12px auto 0;display:flex;flex-direction:column;gap:4px}
 .swlap{display:flex;gap:12px;align-items:baseline;padding:6px 12px;background:#f6f8fa;border-radius:10px;font-size:18px}.swlap b{width:64px}.swlap span{flex:1;font-weight:800;font-variant-numeric:tabular-nums}.swlap small{color:var(--sub);font-variant-numeric:tabular-nums}
+/* 알림장 (한 칸 · 타이머) */
+.nbtext{font-size:calc(var(--nbz) * clamp(22px,2.8vw,32px));line-height:1.75;padding-top:6px}
+.nbl{border-bottom:1px dashed #efe3b8;padding:2px 2px;white-space:pre-wrap;word-break:keep-all}.nbl.gap{border-bottom:0;height:.6em}
+body.present .nbtext{font-size:calc(var(--nbz) * clamp(32px,4.8vh,58px))}
+.nbtmctl{align-items:center;gap:6px}.nbtmctl .tmin{width:70px;text-align:center;font-weight:800}
+.nbtm{margin:8px 0;padding:10px 16px;border-radius:14px;background:#eef6ff;border:2px solid #9cc2ea;text-align:center}
+.nbtm b{font-size:clamp(24px,3.6vw,44px);font-variant-numeric:tabular-nums}
+.nbtm.hurry{background:#fff4e5;border-color:#f0b35a}.nbtm.end{background:#fdeeee;border-color:#e07a7a}
+.nbtmbar{height:10px;background:#fff;border-radius:999px;overflow:hidden;margin-top:6px}.nbtmbar i{display:block;height:100%;background:#2f6f9f;transition:width .25s linear}
+.nbtm.hurry .nbtmbar i{background:#e08a1a}
+body.present .nbtm b{font-size:clamp(36px,7vh,80px)}
 
 </style>
 <script>
@@ -4253,7 +4264,7 @@ function makeCtx(V) {
   };
 }
 // 복사·다시 쓰기 때 활동 설정에서 학생별 기록(선생님 피드백 등)을 빼요
-var PERSONAL_KEYS = ['peek', 'fb', 'log', 'marks', 'drafts', 'notes', 'memos', 'seats', 'fixed', 'prev', 'order'];
+var PERSONAL_KEYS = ['peek', 'tm', 'fb', 'log', 'marks', 'drafts', 'notes', 'memos', 'seats', 'fixed', 'prev', 'order'];
 function stripPersonal(d) { var o = clean(d); PERSONAL_KEYS.forEach(function (k) { if (k in o && typeof o[k] === 'object') delete o[k]; }); return o; }
 // 학생 응답을 지우고, 활동 설정 안의 학생별 피드백(fb)도 비워요
 function clearActivity(B, a) {
@@ -7065,78 +7076,115 @@ function lines(s) { return String(s || '').split('\n').map(function (x) { return
 // ---------- 알림장 ----------
 tool({
   key: 'notice', name: '알림장', icon: '📒', group: 'class', kind: 'live',
-  desc: '오늘의 알림, 숙제, 준비물을 적어 TV에 띄우고, 학생들은 QR로 보며 하나씩 체크해요.',
+  desc: '알림장과 선생님 한마디를 적어 TV에 띄워요. 줄마다 쓰는 그대로 보여 주고, 타이머를 켜서 학생들이 정해진 시간 안에 알림장을 옮겨 써요.',
   shared: function () { return false; },
   build: function (el, ctx) {
     var date = h('input', { class: 'fld cfg', type: 'date', style: { width: 'auto' } });
-    var SEC = [['notes', '📌 알림', '한 줄에 하나씩 (예: 내일은 현장체험학습이에요)'], ['hw', '📚 숙제', '한 줄에 하나씩 (예: 수학익힘 34~35쪽)'],
-      ['prep', '🎒 준비물', '한 줄에 하나씩 (예: 물통, 모자)'], ['msg', '💬 선생님 한마디', '오늘의 한마디']];
-    var F = {}; SEC.forEach(function (s) { F[s[0]] = ta('cfg', s[2], 2); });
+    var txt = ta('cfg', '알림장 내용을 쓰는 그대로 적어요. 번호도 필요하면 직접 써요.\n예)\n1. 수학익힘 34~35쪽\n2. 준비물: 물통, 모자\n※ 내일은 현장체험학습이에요', 7);
+    var msg = ta('cfg', '선생님 한마디 (선택)', 2);
     var zoom = 1, ZS = [[1, '가 크게'], [1.25, '가 더 크게'], [1.5, '가 아주 크게']];
     var zSeg = h('div', { class: 'seg nbzoom' }, ZS.map(function (z) { return h('button', { onclick: function () { zoom = z[0]; paintZoom(); ctx.dirty(); } }, z[1]); }));
     function paintZoom() { board.style.setProperty('--nbz', zoom); $$('button', zSeg).forEach(function (b, i) { b.classList.toggle('on', ZS[i][0] === zoom); }); }
-    var board = h('div', { class: 'nb' }), seenBox = h('div', { class: 'seen tonly' }), list = [], checks = {};
-    var seenBtn = h('button', { class: 'btn pri', onclick: function () {
-      ctx.setMine({ kind: 'seen' }).then(function () { ctx.toast('확인했어요 ✅'); });
-    } }, '✅ 다 확인했어요');
+    // 타이머 (알림장 옮겨 쓰기)
+    var TM = null, tmIv = null, seenStart = {}, rang = '';
+    var tmMin = h('input', { class: 'fld tmin', type: 'number', min: 0, max: 30, value: 3 }), tmSec = h('input', { class: 'fld tmin', type: 'number', min: 0, max: 59, value: 0 });
+    var tmView = h('div', { class: 'nbtm' }), tmCtl = h('div', { class: 'row tonly nbtmctl' });
+    var board = h('div', { class: 'nb' }), doneBox = h('div', { class: 'seen tonly' }), list = [];
+    var doneBtn = h('button', { class: 'btn pri', onclick: function () {
+      ctx.setMine({ kind: 'seen', tm: TM ? TM.id : '' }).then(function () { ctx.toast('다 썼다고 알렸어요 ✅'); });
+    } }, '✅ 다 썼어요');
     el.append(
       h('div', { class: 'tonly' },
         h('div', { class: 'row' }, h('span', { class: 'lbl', style: { margin: 0 } }, '날짜'), date,
           h('button', { class: 'btn sm', onclick: copyText }, '📋 글로 복사 (반 SNS에 붙여 넣기)')),
-        h('div', { class: 'nbedit' }, SEC.map(function (s) { return h('div', {}, h('span', { class: 'lbl' }, s[1]), F[s[0]]); }))),
-      h('div', { class: 'row', style: { margin: '10px 0 4px', alignItems: 'center' } }, h('span', { class: 'lbl tonly', style: { margin: 0 } }, '미리 보기 (⛶ 크게 보기로 TV에 띄워요)'), h('span', { style: { flex: 1 } }), h('span', { class: 'hint', style: { margin: 0 } }, '글씨 크기'), zSeg), board,
-      h('div', { class: 'sonly center', style: { marginTop: '12px' } }, seenBtn, h('p', { class: 'hint seenst' })),
-      seenBox);
-    el.addEventListener('input', function (e) { if (e.target.closest('.nbedit') || e.target === date) { ctx.dirty(); render(); } });
+        h('span', { class: 'lbl' }, '📌 알림장'), txt, h('span', { class: 'lbl' }, '💬 선생님 한마디'), msg,
+        h('span', { class: 'lbl' }, '⏱️ 옮겨 쓰기 타이머'), tmCtl),
+      h('div', { class: 'row', style: { margin: '10px 0 4px', alignItems: 'center' } }, h('span', { class: 'lbl tonly', style: { margin: 0 } }, '미리 보기 (⛶ 크게 보기로 TV에 띄워요)'), h('span', { style: { flex: 1 } }), h('span', { class: 'hint', style: { margin: 0 } }, '글씨 크기'), zSeg),
+      tmView, board,
+      h('div', { class: 'sonly center', style: { marginTop: '12px' } }, doneBtn, h('p', { class: 'hint seenst' })),
+      doneBox);
+    el.addEventListener('input', function (e) { if (e.target === txt || e.target === msg || e.target === date) { ctx.dirty(); render(); } });
     date.addEventListener('change', function () { ctx.dirty(); render(); });
-    function loadChecks() { var a = ctx.aid && ctx.aid(); checks = a ? App.local.get('nchk-' + a, {}) || {} : {}; }
-    function saveChecks() { var a = ctx.aid && ctx.aid(); if (a) App.local.put('nchk-' + a, checks); }
+    function startTm() {
+      var d = Math.max(0, Math.min(30, parseInt(tmMin.value, 10) || 0)) * 60 + Math.max(0, Math.min(59, parseInt(tmSec.value, 10) || 0));
+      if (d < 10) { ctx.toast('10초 이상으로 정해 주세요'); return; }
+      try { var A = window.AudioContext || window.webkitAudioContext; if (A && !startTm.ac) startTm.ac = new A(); if (startTm.ac && startTm.ac.resume) startTm.ac.resume(); } catch (e) {}
+      TM = { id: rid().slice(-6), s: Date.now(), d: d }; rang = ''; ctx.dirty(); ctx.save().catch(function () {}); paintTm();
+    }
+    function stopTm() { TM = null; ctx.dirty(); ctx.save().catch(function () {}); paintTm(); }
+    function addTm(sec) { if (!TM) return; TM.d = Math.max(10, TM.d + sec); ctx.dirty(); ctx.save().catch(function () {}); paintTm(); }
+    function left() {
+      if (!TM) return 0;
+      var t0 = ctx.student ? (seenStart[TM.id] = seenStart[TM.id] || Date.now()) : TM.s;
+      return Math.max(0, TM.d - (Date.now() - t0) / 1000);
+    }
+    function mmss(x) { x = Math.ceil(x); return Math.floor(x / 60) + ':' + String(x % 60).padStart(2, '0'); }
+    function beep() {
+      var ac = startTm.ac; if (!ac) return;
+      [0, 0.35, 0.7].forEach(function (t) { try { var o = ac.createOscillator(), g = ac.createGain(); o.frequency.value = 880; g.gain.setValueAtTime(0.0001, ac.currentTime + t); g.gain.exponentialRampToValueAtTime(0.3, ac.currentTime + t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, ac.currentTime + t + 0.28); o.connect(g); g.connect(ac.destination); o.start(ac.currentTime + t); o.stop(ac.currentTime + t + 0.3); } catch (e) {} });
+    }
+    function paintTm() {
+      tmCtl.innerHTML = '';
+      if (!TM) tmCtl.append(tmMin, h('b', {}, '분'), tmSec, h('b', {}, '초'), [1, 2, 3, 5].map(function (m) { return h('button', { class: 'btn sm', onclick: function () { tmMin.value = m; tmSec.value = 0; } }, m + '분'); }), h('button', { class: 'btn pri', onclick: startTm }, '▶ 타이머 시작'));
+      else tmCtl.append(h('button', { class: 'btn sm', onclick: function () { addTm(30); } }, '+30초'), h('button', { class: 'btn sm', onclick: function () { addTm(60); } }, '+1분'), h('button', { class: 'btn', onclick: stopTm }, '⏹ 타이머 끄기'));
+      clearInterval(tmIv); tick();
+      if (TM) tmIv = setInterval(tick, 250);
+    }
+    function tick() {
+      tmView.innerHTML = ''; tmView.hidden = !TM;
+      if (!TM) return;
+      var r = left(), pct = TM.d ? r / TM.d * 100 : 0;
+      tmView.className = 'nbtm' + (r <= 0 ? ' end' : r <= 30 ? ' hurry' : '');
+      tmView.append(h('b', {}, r <= 0 ? '⏰ 시간 끝!' : '✍️ 알림장 옮겨 쓰기 ' + mmss(r)), h('div', { class: 'nbtmbar' }, h('i', { style: { width: pct + '%' } })));
+      if (r <= 0) { clearInterval(tmIv); if (!ctx.student && rang !== TM.id) { rang = TM.id; beep(); } }
+    }
+    function lineEls(t) {
+      return String(t || '').split('\n').map(function (l) { return l.trim() ? h('div', { class: 'nbl' }, l) : h('div', { class: 'nbl gap' }); });
+    }
     function render() {
       board.innerHTML = '';
       board.append(h('div', { class: 'nbh' }, h('b', {}, '📅 ' + (koDate(date.value) || '날짜')), h('span', {}, '알림장')));
-      var any = false;
-      SEC.forEach(function (s) {
-        var L = s[0] === 'msg' ? (F.msg.value.trim() ? [F.msg.value.trim()] : []) : lines(F[s[0]].value);
-        if (!L.length) return; any = true;
-        board.append(h('div', { class: 'nbs ' + s[0] }, h('h4', {}, s[1]),
-          s[0] === 'msg' ? h('p', { class: 'nbmsg' }, L[0]) :
-            h('ol', {}, L.map(function (t, i) {
-              var k = s[0] + i;
-              var cb = h('input', { type: 'checkbox', class: 'sonly' }); cb.checked = !!checks[k];
-              cb.addEventListener('change', function () { checks[k] = cb.checked; saveChecks(); li.classList.toggle('done', cb.checked); });
-              var li = h('li', { class: checks[k] ? 'done' : '' }, h('label', {}, cb, h('span', {}, t)));
-              return li;
-            }))));
-      });
-      if (!any) board.append(h('div', { class: 'empty-note' }, '위 칸에 알림, 숙제, 준비물을 적으면 여기에 알림장이 만들어져요.'));
-      var seen = list.filter(function (e) { return e.kind === 'seen'; });
-      seenBox.innerHTML = '';
-      seenBox.append(h('span', { class: 'lbl' }, '✅ 확인한 학생 (' + seen.length + '명)'),
-        h('div', { class: 'chips' }, seen.length ? seen.sort(function (a, b) { return String(a.name).localeCompare(String(b.name), 'ko'); }).map(function (e) { return h('span', { class: 'chip', style: { paddingRight: '10px' } }, e.name || '익명'); }) : h('span', { class: 'hint' }, 'QR로 들어온 학생이 ‘다 확인했어요’를 누르면 이름이 모여요.')));
+      var T = txt.value.replace(/\s+$/, ''), M = msg.value.trim();
+      if (T.trim()) board.append(h('div', { class: 'nbs notes' }, h('div', { class: 'nbtext' }, lineEls(T))));
+      if (M) board.append(h('div', { class: 'nbs msg' }, h('h4', {}, '💬 선생님 한마디'), h('p', { class: 'nbmsg' }, M)));
+      if (!T.trim() && !M) board.append(h('div', { class: 'empty-note' }, '위 칸에 알림장을 적으면 여기에 만들어져요.'));
+      var done = list.filter(function (e) { return e.kind === 'seen' && (!TM || e.tm === TM.id || !e.tm); });
+      doneBox.innerHTML = '';
+      doneBox.append(h('span', { class: 'lbl' }, '✅ 다 쓴 학생 (' + done.length + '명)'),
+        h('div', { class: 'chips' }, done.length ? done.sort(function (a, b) { return (a.ts || 0) - (b.ts || 0); }).map(function (e) {
+          var sec = TM && e.tm === TM.id ? Math.max(0, Math.round((e.ts - TM.s) / 1000)) : null;
+          return h('span', { class: 'chip', style: { paddingRight: '10px' } }, (e.name || '익명') + (sec != null ? ' · ' + mmss(sec) : ''));
+        }) : h('span', { class: 'hint' }, 'QR로 들어온 학생이 ‘다 썼어요’를 누르면 여기에 나와요.')));
       var me = list.filter(function (e) { return e.kind === 'seen' && e.uid === ctx.uid(); })[0];
-      var st = $('.seenst', el); if (st) st.textContent = me ? '선생님께 확인을 알렸어요 (' + fmt(me.ts) + ')' : '';
+      var st = $('.seenst', el); if (st) st.textContent = me ? '선생님께 알렸어요 (' + fmt(me.ts) + ')' : '';
     }
     function copyText() {
       var t = '[' + (koDate(date.value) || '') + ' 알림장]\n';
-      SEC.forEach(function (s) {
-        var L = s[0] === 'msg' ? (F.msg.value.trim() ? [F.msg.value.trim()] : []) : lines(F[s[0]].value);
-        if (!L.length) return;
-        t += '\n' + s[1] + '\n' + (s[0] === 'msg' ? L[0] : L.map(function (x, i) { return (i + 1) + '. ' + x; }).join('\n')) + '\n';
-      });
+      if (txt.value.trim()) t += '\n' + txt.value.replace(/\s+$/, '') + '\n';
+      if (msg.value.trim()) t += '\n💬 선생님 한마디\n' + msg.value.trim() + '\n';
       copy(t, '알림장 글을 복사했어요. 반 SNS에 붙여 넣어요');
+    }
+    // 예전 알림장(알림 · 숙제 · 준비물 칸)은 한 칸으로 모아서 열어요
+    function legacy(d) {
+      var out = [];
+      [['notes', ''], ['hw', '📚 숙제'], ['prep', '🎒 준비물']].forEach(function (x) { var L = lines(d[x[0]]); if (!L.length) return; if (x[1]) out.push(x[1]); L.forEach(function (l, i) { out.push((i + 1) + '. ' + l); }); });
+      return out.join('\n');
     }
     function setD(d) {
       date.value = /^\d{4}-\d\d-\d\d$/.test(d.date || '') ? d.date : todayISO();
-      SEC.forEach(function (s) { setTa(F[s[0]], d[s[0]]); });
+      setTa(txt, d.text != null ? d.text : legacy(d)); setTa(msg, d.msg);
       zoom = [1, 1.25, 1.5].indexOf(+d.zoom) >= 0 ? +d.zoom : 1; paintZoom();
-      loadChecks(); render();
+      var t = d.tm && typeof d.tm === 'object' && d.tm.id ? { id: str(d.tm.id, 12), s: +d.tm.s || 0, d: Math.max(10, Math.min(1800, +d.tm.d || 180)) } : null;
+      if (!setD.once || JSON.stringify(t) !== JSON.stringify(TM)) { setD.once = 1; TM = t; paintTm(); }
+      render();
     }
     setD({});
     return {
       title: function () { return (koDate(date.value) || '') + ' 알림장'; },
-      get: function () { var o = { date: date.value, zoom: zoom }; SEC.forEach(function (s) { o[s[0]] = F[s[0]].value; }); return o; },
-      set: setD, reset: function () { setD({}); },
-      onEntries: function (l) { list = l; loadChecks(); render(); }
+      get: function () { return { date: date.value, zoom: zoom, text: txt.value, msg: msg.value, tm: TM }; },
+      set: setD, reset: function () { TM = null; setD({}); },
+      onEntries: function (l) { list = l; render(); },
+      destroy: function () { clearInterval(tmIv); }
     };
   }
 });
