@@ -1324,6 +1324,7 @@ body.present .nbtext{font-size:calc(var(--nbz) * clamp(32px,4.8vh,58px))}
 .nbtmbar{height:10px;background:#fff;border-radius:999px;overflow:hidden;margin-top:6px}.nbtmbar i{display:block;height:100%;background:#2f6f9f;transition:width .25s linear}
 .nbtm.hurry .nbtmbar i{background:#e08a1a}
 body.present .nbtm b{font-size:clamp(36px,7vh,80px)}
+.nbtmctl .tmin{width:72px !important;flex:0 0 auto !important}
 
 </style>
 <script>
@@ -7125,7 +7126,7 @@ tool({
     }
     function paintTm() {
       tmCtl.innerHTML = '';
-      if (!TM) tmCtl.append(tmMin, h('b', {}, '분'), tmSec, h('b', {}, '초'), [1, 2, 3, 5].map(function (m) { return h('button', { class: 'btn sm', onclick: function () { tmMin.value = m; tmSec.value = 0; } }, m + '분'); }), h('button', { class: 'btn pri', onclick: startTm }, '▶ 타이머 시작'));
+      if (!TM) tmCtl.append.apply(tmCtl, [tmMin, h('b', {}, '분'), tmSec, h('b', {}, '초')].concat([1, 2, 3, 5].map(function (m) { return h('button', { class: 'btn sm', onclick: function () { tmMin.value = m; tmSec.value = 0; } }, m + '분'); }), [h('button', { class: 'btn pri', onclick: startTm }, '▶ 타이머 시작')]));
       else tmCtl.append(h('button', { class: 'btn sm', onclick: function () { addTm(30); } }, '+30초'), h('button', { class: 'btn sm', onclick: function () { addTm(60); } }, '+1분'), h('button', { class: 'btn', onclick: stopTm }, '⏹ 타이머 끄기'));
       clearInterval(tmIv); tick();
       if (TM) tmIv = setInterval(tick, 250);
