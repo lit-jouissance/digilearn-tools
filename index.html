@@ -7812,7 +7812,18 @@ tool({
     var audio = new Audio(); audio.preload = 'none'; audio.crossOrigin = null;
     var idx = -1, srcTry = 0, playing = false, single = false;
     var nowEl = h('div', { class: 'mnow' }, '🎵 음악을 고르거나 ▶ 를 눌러요');
-    var playBtn = h('button', { class: 'btn', title: '고른 곡들을 차례로 이어서 들려줘요', onclick: function () { if (playing) pauseMusic(); else playMusic(idx < 0 ? firstIdx() : idx, false); } }, '▶ 목록 이어 듣기');
+    var playBtn = h('button', { class: 'btn pri', title: '✔ 체크한 곡만 차례로 들려줘요', onclick: function () { if (playing) pauseMusic(); else playSel(); } }, '▶ 선택한 곡 재생');
+    var repOn = true, played = {};
+    var rep = h('input', { type: 'checkbox' }); rep.checked = true;
+    rep.addEventListener('change', function () { repOn = rep.checked; ctx.dirty(); });
+    function selCount() { return TRACKS.filter(function (_, i) { return inc(i); }).length; }
+    function playLabel() { return '▶ 선택한 곡 재생 (' + selCount() + '곡)'; }
+    function playSel() {
+      if (!selCount()) { ctx.toast('먼저 들을 곡에 ✔ 체크해 주세요'); return; }
+      if (idx >= 0 && inc(idx) && !single && audio.getAttribute('src') && audio.currentTime > 0 && !audio.ended) { var p = audio.play(); if (p && p.catch) p.catch(function () {}); playing = true; playBtn.textContent = '⏸ 멈춤'; nowEl.textContent = '🎵 ' + TRACKS[idx].c + ' – ' + TRACKS[idx].t; renderList(); return; }
+      played = {}; playMusic(shuffleOn ? pickRandom() : firstIdx(), false);
+    }
+    function pickRandom() { makeOrder(); var c = ORDER.filter(function (i) { return inc(i); }); return c[Math.floor(Math.random() * c.length)]; }
     var volIn = h('input', { type: 'range', min: 0, max: 1, step: 0.05, value: vol, style: { width: '110px' } });
     var shuf = h('input', { type: 'checkbox' });
     var listEl = h('div', { class: 'mlist' });
@@ -7865,8 +7876,9 @@ tool({
         h('div', { class: 'mbarrow' }, bar, barTime),
         h('div', { class: 'row' }, playBtn, h('button', { class: 'btn', onclick: function () { single = false; next(); } }, '⏭ 다음'),
           h('label', { class: 'hint', style: { display: 'flex', alignItems: 'center', gap: '6px', margin: 0 } }, '🔈', volIn, '🔊'),
-          h('label', { class: 'hint', style: { display: 'flex', alignItems: 'center', gap: '5px', margin: 0 } }, shuf, '섞어 듣기')),
-        selRow, moodRow, h('p', { class: 'hint', style: { margin: '6px 0 0' } }, '분위기 버튼을 누르면 그 분위기 곡을 한꺼번에 넣었다 뺐다 할 수 있어요. 🎵 곡 이름을 누르면 그 곡만 한 번 들려주고 끝나요. ‘▶ 목록 이어 듣기’는 체크한 곡들을 차례로 들려줘요.'), listEl,
+          h('label', { class: 'hint', style: { display: 'flex', alignItems: 'center', gap: '5px', margin: 0 } }, shuf, '섞어 듣기'),
+          h('label', { class: 'hint', style: { display: 'flex', alignItems: 'center', gap: '5px', margin: 0 }, title: '끄면 선택한 곡을 한 번씩 다 듣고 멈춰요' }, rep, '🔁 반복')),
+        selRow, moodRow, h('p', { class: 'hint', style: { margin: '6px 0 0' } }, '분위기 버튼을 누르면 그 분위기 곡을 한꺼번에 넣었다 뺐다 할 수 있어요. 🎵 곡 이름을 누르면 그 곡만 한 번 들려주고 끝나요. ‘▶ 선택한 곡 재생’은 ✔ 체크한 곡만 차례로 들려줘요. 🔁 반복을 끄면 한 번씩 다 듣고 멈춰요.'), listEl,
         h('details', { class: 'mcredit' }, h('summary', {}, '음원 출처와 이용 허락'),
           h('p', { class: 'hint' }, '모든 곡은 작곡자가 세상을 떠난 지 오래되어 작품 저작권이 끝났어요. 녹음도 위키미디어 공용(Wikimedia Commons)에 퍼블릭 도메인·CC0 또는 출처만 밝히면 되는 자유 이용 허락(CC BY, EFF Open Audio License)으로 공개된 것만 골랐어요. 출처 표시가 필요한 곡은 아래에 연주자와 허락 조건을 적어 두었어요.'),
           h('ul', {}, TRACKS.map(function (t) { return h('li', {}, t.c + ' – ' + t.t + ' / 연주: ' + t.p + ' / ' + t.lic + ' · ', h('a', { href: t.page, target: '_blank', rel: 'noopener' }, '출처')); })))));
@@ -7885,7 +7897,7 @@ tool({
         b.title = on + '/' + tot + '곡 선택 · 누르면 ' + (on === tot ? '모두 빼요' : '모두 넣어요');
       });
       var nOn = TRACKS.filter(function (_, i) { return inc(i); }).length;
-      $('.mselcnt', selRow).textContent = TRACKS.length + '곡 중 ' + nOn + '곡 선택';
+      $('.mselcnt', selRow).textContent = TRACKS.length + '곡 중 ' + nOn + '곡 선택'; if (!playing) playBtn.textContent = playLabel();
       var prevKey = null;
       ORDER.forEach(function (i) {
         var t = TRACKS[i], mo = MOODS[MOODI[moodOf(t)]];
@@ -7903,19 +7915,23 @@ tool({
       });
     }
     function firstIdx() { makeOrder(); for (var k = 0; k < ORDER.length; k++) if (inc(ORDER[k])) return ORDER[k]; return 0; }
+    function allDone() { pauseMusic(); audio.currentTime = 0; paintBar(); nowEl.textContent = '✅ 선택한 곡을 모두 들었어요'; played = {}; }
     function playMusic(i, one) {
-      single = !!one; idx = i; srcTry = 0; var t = TRACKS[i];
+      single = !!one; idx = i; srcTry = 0; if (!one) played[i] = true; var t = TRACKS[i];
       audio.src = t.srcs[0]; audio.volume = vol; paintBar();
       var p = audio.play(); if (p && p.catch) p.catch(function () {});
       playing = true; nowEl.textContent = '🎵 ' + t.c + ' – ' + t.t + (single ? '  (이 곡만)' : ''); playBtn.textContent = '⏸ 멈춤'; renderList();
     }
-    function pauseMusic() { audio.pause(); playing = false; playBtn.textContent = '▶ 목록 이어 듣기'; renderList(); }
+    function pauseMusic() { audio.pause(); playing = false; playBtn.textContent = playLabel(); renderList(); }
     function next() {
       makeOrder(); var cand = ORDER.filter(function (i) { return inc(i); });
       if (!cand.length) { pauseMusic(); return; }
       var n;
-      if (shuffleOn) { var others = cand.filter(function (x) { return x !== idx; }); n = (others.length ? others : cand)[Math.floor(Math.random() * (others.length || cand.length))]; }
-      else { var pos = ORDER.indexOf(idx); n = cand.filter(function (x) { return ORDER.indexOf(x) > pos; })[0]; if (n == null) n = cand[0]; }
+      if (shuffleOn) {
+        var left = cand.filter(function (x) { return !played[x] && x !== idx; });
+        if (!left.length) { if (!repOn) return allDone(); played = {}; left = cand.filter(function (x) { return x !== idx; }); if (!left.length) left = cand; }
+        n = left[Math.floor(Math.random() * left.length)];
+      } else { var pos = ORDER.indexOf(idx); n = cand.filter(function (x) { return ORDER.indexOf(x) > pos; })[0]; if (n == null) { if (!repOn) return allDone(); n = cand[0]; } }
       playMusic(n, false);
     }
     var fails = 0;
@@ -7941,7 +7957,7 @@ tool({
     function startSession() {
       running = true; t0 = performance.now(); endAt = t0 + minutes * 60000; gi = 0; gT = 0;
       startBtn.textContent = '■ 그만하기'; stage.classList.add('on');
-      if (!playing) playMusic(idx < 0 ? firstIdx() : idx, false);
+      if (!playing && selCount()) playSel();
       loop();
     }
     function stopSession(manual) {
@@ -7985,12 +8001,12 @@ tool({
       include = {}; var di = d.include && typeof d.include === 'object' && !Array.isArray(d.include) ? d.include : {};
       TRACKS.forEach(function (t) { if (typeof di[t.id] === 'boolean') setInc(t, di[t.id]); });
       vol = d.vol == null ? 0.6 : Math.min(1, Math.max(0, +d.vol)); volIn.value = vol; audio.volume = vol;
-      shuffleOn = !!d.shuffle; shuf.checked = shuffleOn; sortBy = d.sortBy === 'mood' ? 'mood' : 'comp'; renderList();
+      shuffleOn = !!d.shuffle; shuf.checked = shuffleOn; repOn = d.repeat !== false; rep.checked = repOn; sortBy = d.sortBy === 'mood' ? 'mood' : 'comp'; renderList();
     }
     setD({});
     return {
       title: function () { return '명상 ' + minutes + '분 · ' + PATTERNS[pattern].name; },
-      get: function () { return { pattern: pattern, minutes: minutes, include: include, vol: vol, shuffle: shuffleOn, sortBy: sortBy }; },
+      get: function () { return { pattern: pattern, minutes: minutes, include: include, vol: vol, shuffle: shuffleOn, repeat: repOn, sortBy: sortBy }; },
       set: setD, reset: function () { setD({}); },
       destroy: function () { running = false; cancelAnimationFrame(raf); audio.pause(); audio.src = ''; }
     };
