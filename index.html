@@ -1293,7 +1293,6 @@ body.present .enote .ent{font-size:clamp(50px,12vh,170px)}
 @media print{
   body.print-hwm>*:not(.hwprint){display:none !important}
   body.print-hwm .hwprint{display:block;width:190mm;margin:0 auto}
-  .hwprint .hwpitem{justify-content:center}
   .hwprint .hwphead{display:flex;justify-content:space-between;font-size:13pt;margin:0 0 3mm;font-family:"Noto Sans KR",sans-serif}
   .hwprint .hwpitem{display:flex;gap:1.5mm;align-items:flex-start;margin-bottom:3mm;break-inside:avoid}
   .hwprint .hwpitem>small{font-size:10pt;font-weight:700;width:5mm;flex:0 0 auto;padding-top:1mm}
@@ -7717,12 +7716,14 @@ tool({
         });
         // 칸 크기가 거의 같으면 칸 수가 많은 쪽을 골라 가로 폭을 꽉 채워요
         var top = best.size; cand.forEach(function (o) { if (o.size >= top - 0.6 && o.cols > best.cols) best = o; });
+        // 칸 크기는 그대로 두고, 오른쪽에 남는 폭만큼 칸을 더 붙여요
+        if (cs.value === 'auto') { var fill = Math.floor((W + 0.01) / best.size); if (fill > best.cols) best = { cols: fill, size: best.size, R: best.R }; }
         return { S: S, rows: rows, tr: +tr.value, bl: +bl.value, cols: best.cols, size: Math.floor(best.size * 10) / 10 };
       }
       function calc() {
         var pl = plan();
-        info.textContent = pl.S.length ? '문구 ' + pl.S.length + '개 · 한 줄 ' + pl.cols + '칸 · 칸 크기 약 ' + pl.size + 'mm' + (pl.size < 10 ? ' — 칸이 작아요. 문구를 줄이거나 흐린 글씨 · 빈 줄을 줄여 보세요' : '') : '인쇄할 문구를 골라 주세요';
-        info.style.color = pl.size < 10 ? '#c0392b' : '';
+        info.textContent = pl.S.length ? '문구 ' + pl.S.length + '개 · 한 줄 ' + pl.cols + '칸 · 칸 크기 약 ' + pl.size + 'mm' + (pl.size < 9 ? ' — 칸이 작아요. 문구를 줄이거나 흐린 글씨 · 빈 줄을 줄여 보세요' : '') : '인쇄할 문구를 골라 주세요';
+        info.style.color = pl.size < 9 ? '#c0392b' : '';
       }
       md.box.append(h('p', { class: 'hint' }, 'A4 한 장에 고른 문구를 모두 넣어요. 가로 폭을 꽉 채우도록 한 줄 칸 수를 저절로 맞춰요. 처음에는 일곱 문구까지 골라 두었어요.'), list,
         h('div', { class: 'row', style: { gap: '12px', alignItems: 'center', margin: '8px 0' } },
@@ -7743,7 +7744,7 @@ tool({
     function printMany(pl, withName) {
       var box = h('div', { class: 'hwprint ' + font });
       box.style.setProperty('--cs', pl.size + 'mm'); box.style.setProperty('--cols', pl.cols);
-      if (withName) box.append(h('div', { class: 'hwphead' }, h('span', {}, '이름: ______________'), h('span', {}, '날짜:      월      일')));
+      if (withName) box.append(h('div', { class: 'hwphead' }, h('span', {}, '이름: ______________'), h('span', { style: { whiteSpace: 'pre' } }, '날짜:        월        일')));
       pl.S.forEach(function (t, n) {
         var grp = h('div', { class: 'hwpgrp' });
         var kinds = ['m'].concat(Array(pl.tr).fill('t'), Array(pl.bl).fill('b'));
