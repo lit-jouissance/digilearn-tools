@@ -6545,6 +6545,13 @@ tool({
   }
 });
 
+// 문제 번호를 한자어 수(일, 이, 삼 …)로 읽어요 — '1번'을 '한 번'으로 읽지 않게
+function sinoNum(n) {
+  n = Math.floor(+n) || 0; if (n <= 0) return String(n);
+  var D = ['', '일', '이', '삼', '사', '오', '육', '칠', '팔', '구'], r = '', u = [[1000, '천'], [100, '백'], [10, '십']];
+  u.forEach(function (x) { var q = Math.floor(n / x[0]) % 10; if (q) r += (q === 1 ? '' : D[q]) + x[1]; });
+  return r + D[n % 10];
+}
 /* ===================== 받아쓰기 (교사 화면) ===================== */
 
 // 읽어 주기 (브라우저 음성)
@@ -6677,7 +6684,7 @@ function dictationTool(o) {
         var L = items(), k = readCol(), c = colOf(k), g = (+gap.value) * 1000, steps = [];
         L.forEach(function (it, i) {
           var mark = function () { $$('.dline', readList).forEach(function (d) { d.classList.toggle('now', +d.dataset.i === i); }); var cur = $('.dline.now', readList); if (cur) cur.scrollIntoView({ block: 'center', behavior: 'smooth' }); };
-          steps.push({ text: it.n + '번', lang: 'ko-KR', rate: 0.95, gap: 500, onStart: mark });
+          steps.push({ text: sinoNum(it.n) + '번', lang: 'ko-KR', rate: 0.95, gap: 500, onStart: mark });
           steps.push({ text: it[k], lang: c.lang, gap: twice.checked ? 1800 : g });
           if (twice.checked) steps.push({ text: it[k], lang: c.lang, gap: g });
         });
