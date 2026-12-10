@@ -1293,6 +1293,7 @@ body.present .enote .ent{font-size:clamp(50px,12vh,170px)}
 @media print{
   body.print-hwm>*:not(.hwprint){display:none !important}
   body.print-hwm .hwprint{display:block;width:190mm;margin:0 auto}
+  .hwprint .hwpitem{justify-content:center}
   .hwprint .hwphead{display:flex;justify-content:space-between;font-size:13pt;margin:0 0 3mm;font-family:"Noto Sans KR",sans-serif}
   .hwprint .hwpitem{display:flex;gap:1.5mm;align-items:flex-start;margin-bottom:3mm;break-inside:avoid}
   .hwprint .hwpitem>small{font-size:10pt;font-weight:700;width:5mm;flex:0 0 auto;padding-top:1mm}
@@ -7706,13 +7707,16 @@ tool({
       [tr, bl, cs].forEach(function (x) { x.addEventListener('change', calc); });
       function sel() { return P.filter(function (_, i) { return picked[i]; }); }
       function plan() {
-        var S = sel(), rows = 1 + (+tr.value) + (+bl.value), W = 179, Hh = 265 - (nm.checked ? 10 : 0) - 3 * Math.max(0, S.length - 1);
-        var opts = cs.value === 'auto' ? [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] : [+cs.value], best = null;
+        var S = sel(), rows = 1 + (+tr.value) + (+bl.value), W = 183, Hh = 265 - (nm.checked ? 10 : 0) - 3 * Math.max(0, S.length - 1);
+        var opts = cs.value === 'auto' ? [8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19, 20] : [+cs.value], best = null, cand = [];
         opts.forEach(function (c) {
           var R = 0; S.forEach(function (t) { R += chunksOf(t, c).length * rows; });
           var size = Math.min(W / c, R ? Hh / R : 99);
-          if (!best || size > best.size + 0.2) best = { cols: c, size: size, R: R };
+          var o = { cols: c, size: size, R: R }; cand.push(o);
+          if (!best || size > best.size + 0.2) best = o;
         });
+        // 칸 크기가 거의 같으면 칸 수가 많은 쪽을 골라 가로 폭을 꽉 채워요
+        var top = best.size; cand.forEach(function (o) { if (o.size >= top - 0.6 && o.cols > best.cols) best = o; });
         return { S: S, rows: rows, tr: +tr.value, bl: +bl.value, cols: best.cols, size: Math.floor(best.size * 10) / 10 };
       }
       function calc() {
