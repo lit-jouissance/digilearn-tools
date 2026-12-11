@@ -1357,6 +1357,20 @@ body.boomshake main{animation:shake .6s}
 .mmood{border:1px solid #cfd6e6;background:#fff;border-radius:999px;padding:4px 10px;font-size:13px;cursor:pointer;opacity:.6}
 .mmood.on{background:#e8eeff;border-color:#7d93d8;opacity:1;font-weight:800}
 .mmood.part{background:#f4f6fb;opacity:.9}
+/* 알림장: 펑! 연기로 가리기 */
+.nb.nbcovered{position:relative;min-height:320px;overflow:hidden}
+.nb.nbcovered>*:not(.nbcover){filter:blur(9px) grayscale(.6);opacity:.35}
+.nbcover{position:absolute;inset:0;z-index:3;display:flex;align-items:center;justify-content:center;border-radius:inherit;animation:covIn .6s ease-out both}
+.nbsmoke{position:absolute;inset:-10%;background:radial-gradient(ellipse at 30% 40%,rgba(70,70,78,.92) 0,rgba(70,70,78,.75) 35%,transparent 70%),radial-gradient(ellipse at 70% 60%,rgba(55,55,62,.9) 0,rgba(55,55,62,.7) 40%,transparent 75%),radial-gradient(ellipse at 50% 50%,rgba(90,88,95,.85) 0,rgba(40,40,46,.9) 100%);animation:smoke 6s ease-in-out infinite alternate}
+.nbcovin{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:8px;color:#fff;text-align:center;padding:20px;text-shadow:0 2px 8px rgba(0,0,0,.6)}
+.nbcovi{font-size:min(22vmin,140px);line-height:1;animation:bang .8s cubic-bezier(.2,1.6,.4,1) both}
+.nbcovin b{font-size:clamp(22px,3.4vw,44px);font-weight:900}
+.nbcovin span{font-size:clamp(15px,1.8vw,22px);opacity:.9}
+.nbpuff{position:absolute;z-index:1;bottom:-40px;font-style:normal;font-size:clamp(34px,6vw,72px);opacity:0;animation:puff 4s ease-out infinite}
+@keyframes covIn{from{opacity:0;transform:scale(1.08)}to{opacity:1;transform:none}}
+@keyframes smoke{from{transform:translate(-2%,1%) scale(1)}to{transform:translate(2%,-1%) scale(1.05)}}
+@keyframes puff{0%{opacity:0;transform:translateY(0) scale(.6)}20%{opacity:.85}100%{opacity:0;transform:translateY(-320px) scale(1.6)}}
+@media (prefers-reduced-motion:reduce){.nbcover,.nbsmoke,.nbcovi,.nbpuff{animation:none}.nbpuff{opacity:.6;bottom:10px}}
 
 </style>
 <script>
@@ -7127,7 +7141,9 @@ tool({
     function paintZoom() { board.style.setProperty('--nbz', zoom); $$('button', zSeg).forEach(function (b, i) { b.classList.toggle('on', ZS[i][0] === zoom); }); }
     // 타이머 (알림장 옮겨 쓰기)
     var TM = null, tmIv = null, seenStart = {}, rang = '', TE = null, hideEnd = false, banged = {}, lastTick = -1;
-    var hideCb = h('input', { type: 'checkbox' }); hideCb.addEventListener('change', function () { hideEnd = hideCb.checked; ctx.dirty(); ctx.save().catch(function () {}); render(); });
+    var endMode = 'reset', EM = [['reset', '💣 펑! 하고 처음 화면으로'], ['hideStu', '🙈 펑! 학생 화면만 가리기'], ['cover', '🌫️ 펑! 큰 화면 알림장까지 연기로 가리기']];
+    var hideCb = h('select', { class: 'fld', style: { width: 'auto' } }, EM.map(function (m) { return h('option', { value: m[0] }, m[1]); }));
+    hideCb.addEventListener('change', function () { endMode = hideCb.value; hideEnd = endMode !== 'reset'; ctx.dirty(); ctx.save().catch(function () {}); paintTm(); render(); });
     var tmMin = h('input', { class: 'fld tmin', type: 'number', min: 0, max: 30, value: 3 }), tmSec = h('input', { class: 'fld tmin', type: 'number', min: 0, max: 59, value: 0 });
     var tmView = h('div', { class: 'nbtm' }), tmCtl = h('div', { class: 'row tonly nbtmctl' });
     var board = h('div', { class: 'nb' }), doneBox = h('div', { class: 'seen tonly' }), list = [];
@@ -7188,9 +7204,9 @@ tool({
       tmCtl.innerHTML = '';
       if (!TM) tmCtl.append.apply(tmCtl, [tmMin, h('b', {}, '분'), tmSec, h('b', {}, '초')].concat([1, 2, 3, 5].map(function (m) { return h('button', { class: 'btn sm', onclick: function () { tmMin.value = m; tmSec.value = 0; } }, m + '분'); }), [h('button', { class: 'btn pri', onclick: startTm }, '▶ 타이머 시작')]));
       else tmCtl.append(h('button', { class: 'btn sm', onclick: function () { addTm(30); } }, '+30초'), h('button', { class: 'btn sm', onclick: function () { addTm(60); } }, '+1분'), h('button', { class: 'btn', onclick: stopTm }, '⏹ 타이머 끄기'));
-      hideCb.checked = hideEnd;
-      tmCtl.append(h('label', { class: 'chk', style: { marginLeft: '8px' } }, hideCb, ' 💣 터지면 학생 화면의 알림장 가리기'));
-      if (!TM && TE && hideEnd) tmCtl.append(h('button', { class: 'btn sm', onclick: function () { TE = null; ctx.dirty(); ctx.save().catch(function () {}); paintTm(); render(); } }, '👀 학생 화면에 다시 보여 주기'));
+      hideCb.value = endMode;
+      tmCtl.append(h('label', { class: 'hint', style: { marginLeft: '8px', display: 'flex', alignItems: 'center', gap: '6px' } }, '터지면', hideCb));
+      if (!TM && TE && hideEnd) tmCtl.append(h('button', { class: 'btn sm', onclick: function () { TE = null; ctx.dirty(); ctx.save().catch(function () {}); paintTm(); render(); } }, endMode === 'cover' ? '👀 알림장 다시 보여 주기' : '👀 학생 화면에 다시 보여 주기'));
       clearInterval(tmIv); tick();
       if (TM) tmIv = setInterval(tick, 250);
     }
@@ -7198,7 +7214,7 @@ tool({
       tmView.innerHTML = '';
       if (!TM) {
         tmView.hidden = !(ctx.student && TE);
-        if (ctx.student && TE) { tmView.className = 'nbtm end'; tmView.append(h('b', {}, hideEnd ? '⏰ 시간 끝! 알림장이 가려졌어요' : '⏰ 시간 끝! 다 못 쓴 친구는 마저 써요')); }
+        if (ctx.student && TE) { tmView.className = 'nbtm end'; tmView.append(h('b', {}, endMode === 'cover' ? '⏰ 시간 끝! 알림장이 연기로 가려졌어요' : hideEnd ? '⏰ 시간 끝! 알림장이 가려졌어요' : '⏰ 시간 끝! 다 못 쓴 친구는 마저 써요')); }
         return;
       }
       tmView.hidden = false;
@@ -7221,7 +7237,14 @@ tool({
     }
     function render() {
       board.innerHTML = '';
-      if (ctx.student && hideEnd && TE && !TM) { board.append(h('div', { class: 'nbhidden' }, '🙈', h('b', {}, '알림장이 가려졌어요'), h('span', {}, '다 못 쓴 친구는 선생님께 말해요'))); return; }
+      board.classList.remove('nbcovered');
+      if (endMode === 'cover' && TE && !TM) {
+        board.classList.add('nbcovered');
+        var cv = h('div', { class: 'nbcover' }, h('div', { class: 'nbsmoke' }), h('div', { class: 'nbcovin' }, h('div', { class: 'nbcovi' }, '💥'), h('b', {}, '알림장이 연기 속으로 사라졌어요!'), h('span', {}, '다 못 쓴 친구는 선생님께 말해요')));
+        ['💨', '🌫️', '💨', '☁️', '💨', '🌫️'].forEach(function (e, i) { var q = h('i', { class: 'nbpuff', style: { left: (8 + i * 15) + '%', animationDelay: (i * 0.35) + 's' } }, e); cv.append(q); });
+        board.append(cv);
+      }
+      else if (ctx.student && hideEnd && TE && !TM) { board.append(h('div', { class: 'nbhidden' }, '🙈', h('b', {}, '알림장이 가려졌어요'), h('span', {}, '다 못 쓴 친구는 선생님께 말해요'))); return; }
       board.append(h('div', { class: 'nbh' }, h('b', {}, '📅 ' + (koDate(date.value) || '날짜')), h('span', {}, '알림장')));
       var T = txt.value.replace(/\s+$/, ''), M = msg.value.trim();
       if (T.trim()) board.append(h('div', { class: 'nbs notes' }, h('div', { class: 'nbtext' }, lineEls(T))));
@@ -7254,14 +7277,14 @@ tool({
       setTa(txt, d.text != null ? d.text : legacy(d)); setTa(msg, d.msg);
       zoom = [1, 1.25, 1.5].indexOf(+d.zoom) >= 0 ? +d.zoom : 1; paintZoom();
       var t = d.tm && typeof d.tm === 'object' && d.tm.id ? { id: str(d.tm.id, 12), s: +d.tm.s || 0, d: Math.max(10, Math.min(1800, +d.tm.d || 180)) } : null;
-      TE = d.te && d.te.id ? { id: str(d.te.id, 12), at: +d.te.at || 0 } : null; hideEnd = !!d.hideEnd;
-      if (!setD.once || JSON.stringify(t) !== JSON.stringify(TM)) { setD.once = 1; TM = t; paintTm(); } else { hideCb.checked = hideEnd; tick(); }
+      TE = d.te && d.te.id ? { id: str(d.te.id, 12), at: +d.te.at || 0 } : null; endMode = ['reset', 'hideStu', 'cover'].indexOf(d.endMode) >= 0 ? d.endMode : (d.hideEnd ? 'hideStu' : 'reset'); hideEnd = endMode !== 'reset';
+      if (!setD.once || JSON.stringify(t) !== JSON.stringify(TM)) { setD.once = 1; TM = t; paintTm(); } else { hideCb.value = endMode; tick(); }
       render();
     }
     setD({});
     return {
       title: function () { return (koDate(date.value) || '') + ' 알림장'; },
-      get: function () { return { date: date.value, zoom: zoom, text: txt.value, msg: msg.value, tm: TM, te: TE, hideEnd: hideEnd }; },
+      get: function () { return { date: date.value, zoom: zoom, text: txt.value, msg: msg.value, tm: TM, te: TE, hideEnd: hideEnd, endMode: endMode }; },
       set: setD, reset: function () { TM = null; TE = null; setD({}); },
       onEntries: function (l) { list = l; render(); },
       destroy: function () { clearInterval(tmIv); }
